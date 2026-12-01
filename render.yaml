@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: qalibi-platform
+    runtime: node
+    plan: free
+    buildCommand: node unbundle.js
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: "0.0.0.0"
