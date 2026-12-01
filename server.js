@@ -181,7 +181,7 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/")f="/index.html";else if(p==="/dashboard")f="/dashboard.html";else if(p==="/order")f="/order.html";else if(/^\/s\/[a-z0-9-]+\/?$/.test(p))f="/store.html";
   const fp=path.normalize(path.join(PUB,f));
   if(!fp.startsWith(PUB+path.sep)||!fs.existsSync(fp)||fs.statSync(fp).isDirectory())return send(res,404,"<h1>404</h1>","text/html; charset=utf-8");
-  const types={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".png":"image/png",".json":"application/json",".woff2":"font/woff2"};
+  const types={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".json":"application/json",".woff2":"font/woff2"};
   send(res,200,fs.readFileSync(fp),types[path.extname(fp)]||"application/octet-stream");
  }catch(e){if(e.message==="json only")return err(res,415,"type");if(e.message==="bad json"||e.message==="too large")return err(res,400,e.message.replace(" ","_"));console.error(e);err(res,500,"server")}
 });
