@@ -1,0 +1,1 @@
+{"name":"qalibi-platform","version":"0.1.0","private":true,"description":"Qalibi test platform: Arabic RTL stores, WhatsApp orders, COD/manual payment, CRM (TEST MODE)","scripts":{"start":"node server.js"},"engines":{"node":">=20"}}
