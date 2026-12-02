@@ -31,7 +31,8 @@ const readJson=async req=>{const ct=req.headers["content-type"]||"";if(!ct.start
 const money=c=>c/100;
 // ---------- views (strip private fields) ----------
 const pubProduct=p=>({id:p.id,name:p.name,nameEn:p.nameEn,description:p.description,descriptionEn:p.descriptionEn,price:money(p.priceCents),type:p.type,imageUrl:p.imageUrl,inStock:p.type==="digital"||p.stock==null||p.stock>0});
-const pubStore=s=>({slug:s.slug,name:s.name,lang:s.lang,color:s.color,whatsapp:s.whatsapp,paymentInstructions:s.paymentInstructions,cod:s.cod!==false,currency:"EGP"});
+const effWa=s=>s.whatsapp||(s.slug==="qalibi-demo"?String(process.env.DEMO_WA||"").replace(/\D/g,""):"");
+const pubStore=s=>({slug:s.slug,name:s.name,lang:s.lang,color:s.color,whatsapp:!!effWa(s),paymentInstructions:s.paymentInstructions,cod:s.cod!==false,currency:"EGP"});
 const mProduct=p=>({...pubProduct(p),stock:p.stock,active:p.active,hasFile:!!p.file,fileName:p.fileName||"",deliveryNote:p.deliveryNote||""});
 // ---------- core logic ----------
 function priceOrder(store,items,code){
@@ -51,13 +52,13 @@ function priceOrder(store,items,code){
 const waText=(store,o)=>{const l=o.lines.map(x=>x.qty+" x "+(store.lang==="en"&&x.nameEn?x.nameEn:x.name)).join("\n");
   const pm=(o.payMethod||"transfer")==="cod"?(store.lang==="en"?"Cash on delivery":"الدفع عند الاستلام"):(store.lang==="en"?"Manual transfer":"تحويل يدوي");
   return (store.lang==="en"?"New order ":"طلب جديد ")+o.number+"\n"+o.customer.name+"\n"+l+"\n"+(store.lang==="en"?"Total: ":"الإجمالي: ")+money(o.totalCents)+" EGP"+"\n"+(store.lang==="en"?"Payment: ":"الدفع: ")+pm};
-const waUrl=(store,o)=>store.whatsapp?"https://wa.me/"+store.whatsapp+"?text="+encodeURIComponent(waText(store,o)):null;
+const waUrl=(store,o,forOwner)=>{const n=effWa(store);if(!n)return null;return forOwner?"https://wa.me/"+n+"?text="+encodeURIComponent(waText(store,o)):"/wa/"+store.slug+"/"+o.token};
 function upsertCustomer(store,c){
   let x=db.customers.find(k=>k.storeId===store.id&&((c.phone&&k.phone===c.phone)||(c.email&&k.email===c.email)));
   if(!x){x={id:uid(),storeId:store.id,name:c.name,phone:c.phone,email:c.email,notes:"",tags:[],createdAt:new Date().toISOString()};db.customers.push(x)}
   return x}
 const orderView=(o,store,forOwner)=>({number:o.number,status:o.status,payMethod:o.payMethod||"transfer",lines:o.lines.map(l=>({productId:l.productId,name:l.name,nameEn:l.nameEn,unit:money(l.unitCents),qty:l.qty})),subtotal:money(o.subCents),discount:money(o.discCents),total:money(o.totalCents),code:o.code||null,createdAt:o.createdAt,
-  paymentInstructions:store.paymentInstructions,whatsappUrl:waUrl(store,o),
+  paymentInstructions:store.paymentInstructions,whatsappUrl:waUrl(store,o,forOwner),
   downloads:o.status==="paid"||o.status==="delivered"?o.lines.filter(l=>{const p=db.products.find(x=>x.id===l.productId);return p&&p.file}).map(l=>({productId:l.productId,name:l.name,url:"/download/"+o.token+"/"+l.productId})):[],
   notes:(db.products.filter(p=>o.lines.some(l=>l.productId===p.id)&&p.deliveryNote&&(o.status==="paid"||o.status==="delivered")).map(p=>p.deliveryNote)),
   ...(forOwner?{id:o.id,customer:o.customer,customerId:o.customerId,address:o.address}:{})});
@@ -88,6 +89,9 @@ const server=http.createServer(async(req,res)=>{
     if(q.applied)q.applied.uses++;
     db.orders.push(o);save();
     return json(res,200,{token:o.token,order:orderView(o,s,false)})}
+  if((r=p.match(/^\/wa\/([a-z0-9-]+)(?:\/([a-f0-9]{36}))?$/))&&m==="GET"){const s=db.stores.find(x=>x.slug===r[1]),n=s&&effWa(s);if(!n)return err(res,404,"not_found");
+    const o=r[2]?db.orders.find(x=>x.token===r[2]&&x.storeId===s.id):null;
+    res.writeHead(302,{Location:"https://wa.me/"+n+(o?"?text="+encodeURIComponent(waText(s,o)):""),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});return res.end()}
   if((r=p.match(/^\/api\/orders\/([a-f0-9]{36})$/))&&m==="GET"){const o=db.orders.find(x=>x.token===r[1]);if(!o)return err(res,404,"not_found");
     const s=db.stores.find(x=>x.id===o.storeId);return json(res,200,{store:pubStore(s),order:orderView(o,s,false)})}
   if((r=p.match(/^\/download\/([a-f0-9]{36})\/([a-f0-9]{16})$/))&&m==="GET"){
